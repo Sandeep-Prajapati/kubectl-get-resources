@@ -27,6 +27,8 @@ Flags:
     	Only include resources created after this RFC3339 timestamp
   -before string
     	Only include resources created before this RFC3339 timestamp
+  -context string
+    	Kubernetes context to use (overrides current context)
   -end string
     	End time for filtering resources (use with --start)
   -exclude-cluster-resources
@@ -49,6 +51,9 @@ Examples:
 
   Get only all namespaced resources
   kubectl get-resources --namespace="*" --exclude-cluster-resources=true
+
+  Get namespaced resources from the current context's namespace
+  kubectl get-resources --exclude-cluster-resources=true
 
   Get specific namespace resources
   kubectl get-resources --namespace=default
@@ -77,9 +82,17 @@ Examples:
   Save 'default' namespace resources in directory 'default_namespace_resources'
   kubectl get-resources --namespace=default --output=default_namespace_resources
 
+  Use a specific kubeconfig context (gets all resources from that context)
+  kubectl get-resources --context=my-other-cluster
+
+  Use a specific context with namespace filtering
+  kubectl get-resources --context=my-other-cluster --namespace=my-namespace
+
   Notes:
   (1) Flags --resource-data and --output are mutually exclusive
-  (2) Exclude specific group(s) from retrieval by listing them in the hidden file .get-resources-excluded-groups in user's HOME directory.
+  (2) The active context set by kubectx is always respected. Use --context to override without switching context.
+  (3) When --exclude-cluster-resources=true is set with no --namespace, the namespace from the current context is used (defaults to 'default').
+  (4) Exclude specific group(s) from retrieval by listing them in the hidden file .get-resources-excluded-groups in user's HOME directory.
       Each group should be written on a separate line. Lines starting with a hash (#) are treated as comments and ignored.
       Commonly excluded groups are:
       $ cat ~/.get-resources-excluded-groups
