@@ -117,7 +117,7 @@ Examples:
 func main() {
 	var namespaces namespaceList
 	var excludeCluster, resourceData bool
-	var beforeStr, afterStr, startStr, endStr, outputDir string
+	var beforeStr, afterStr, startStr, endStr, outputDir, kubeContext string
 
 	flag.Var(&namespaces, "namespace", "Namespace(s) to process. Use '*' for all, '' for only cluster resources.")
 	flag.BoolVar(&excludeCluster, "exclude-cluster-resources", false, "Exclude cluster-scoped resources")
@@ -127,6 +127,7 @@ func main() {
 	flag.StringVar(&endStr, "end", "", "End time for filtering resources (use with --start)")
 	flag.StringVar(&outputDir, "output", "", "Directory to save collected resource YAMLs")
 	flag.BoolVar(&resourceData, "resource-data", false, "Add resource details in CSV output")
+	flag.StringVar(&kubeContext, "context", "", "Kubernetes context to use (overrides current context)")
 
 	flag.Parse()
 
@@ -135,9 +136,15 @@ func main() {
 		log.Fatalf("Flag validation error: %v", err)
 	}
 
-	// Init K8s clients
-	kubeconfig := filepath.Join(os.Getenv("HOME"), ".kube", "config")
-	config, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
+	// Init K8s clients - respects KUBECONFIG env var, merged configs, and the
+	// current context set by kubectx. Pass "--context" to override explicitly.
+	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
+	configOverrides := &clientcmd.ConfigOverrides{}
+	if kubeContext != "" {
+		configOverrides.CurrentContext = kubeContext
+	}
+	clientConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, configOverrides)
+	config, err := clientConfig.ClientConfig()
 	if err != nil {
 		log.Fatalf("Failed to load kubeconfig: %v", err)
 	}
@@ -150,13 +157,19 @@ func main() {
 		fmt.Println("kind,plural,apiversion,namespace,name,creationtimestamp")
 	}
 
+	// If no --namespace given and cluster resources are excluded, fall back to
+	// the namespace from the current context (defaults to "default").
+	if len(namespaces) == 0 && excludeCluster {
+		ns, _, err := clientConfig.Namespace()
+		if err != nil {
+			log.Fatalf("Failed to determine namespace from context: %v", err)
+		}
+		namespaces = namespaceList{ns}
+	}
+
 	// Decision logic
 	switch {
 	case len(namespaces) == 0:
-		if excludeCluster {
-			fmt.Println("Nothing to process: no namespaces and cluster excluded")
-			os.Exit(0)
-		}
 		processAllResources(dynClient, discClient, filter)
 
 	case len(namespaces) == 1 && namespaces[0] == "":
